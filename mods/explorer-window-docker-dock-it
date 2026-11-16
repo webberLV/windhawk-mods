@@ -14,30 +14,6 @@
 /*
 # Your Awesome Mod
   
-User experience
-1. Change the hotkeys.
-2. Run the mod.
-3. Press your hotkey.
-4. Follow the instructions in the tooltip.
-    1. Press "ctrl" select your target window, starting positon (foreground based). Red crosshairs, and the next tool tip appears "Press Ctrl select 
-       starting position, top left corner." Drag out the crosshairs to the end position and press ctrl once more to enter a docked window. Press esc anytime to cancel.  
-5. Drag the new window to the edges of your main monitor and release. You should hear a beep when it docks.
-6. move you cursor away from from the window to collapse it down, move over it again to expand it.
-7. Right click on the window ( in a empty space or on the tab ) while it is docked to toggle its lock. It has 3 states ( Green , Yellow , Red ).
-
-Afaics,
-Green = window collapses to title bar, when you move mouse away - expands again, if you move mouse over title bar
-Yellow = window stays expanded
-Red = window collapses to title bar, when you move mouse away - but it is locked, and only expands again when you right-click on the title bar (state turns green).
-Yes that is correct. You can right-click on any area of the window that doesn't have a control on it or your captured window. If you have good eyesight and mouse control you can click on the area directly under the title bar.
-8. Close the window to set your window back to normal ( use this to adjust your size )
-
-How it works: original window but it is made a child of another window.
-
-It works by putting your window inside my parent main window and then putting that window inside my descendant window. 
-Grandparent window > Parent Window ( the size you had set ) > Child window ( your target window )
-4 layers instead of 3 ( Great-Grandparents / Great-Grandchildren )
-  
 
 // ==WindhawkModSettings==
 /* 
