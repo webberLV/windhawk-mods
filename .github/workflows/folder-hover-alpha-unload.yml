@@ -1,4 +1,4 @@
-name: Folder Hover Menu alpha.8 unload regression
+name: Folder Hover Menu latest online unload regression
 on:
   push:
     branches: [debug/explorer-folder-hover-menu]
@@ -47,8 +47,10 @@ jobs:
           echo "Candidate only; runtime launch and debugger attachment are not verified." > debug-artifacts/README.txt
       - name: Extract pinned Windhawk
         run: |
-          curl -fL https://github.com/ramensoftware/windhawk/releases/download/2.0.0-alpha.8/windhawk_setup.exe -o "$RUNNER_TEMP/windhawk_setup.exe"
-          (cd "$RUNNER_TEMP" && echo "7327471e2d93a8c58481321cce546632adb146cf125d17d7144d0e7d2a064967 windhawk_setup.exe" | sha256sum -c)
+          curl -fsSL https://api.github.com/repos/ramensoftware/windhawk/releases/latest -o debug-artifacts/release.json
+          python -c "import json; a=next(a for a in json.load(open('debug-artifacts/release.json'))['assets'] if a['name']=='windhawk_setup.exe'); print(a['browser_download_url']); print(a['digest'].split(':')[1]+'  windhawk_setup.exe')" > "$RUNNER_TEMP/release-asset.txt"
+          curl -fL "$(head -n 1 "$RUNNER_TEMP/release-asset.txt")" -o "$RUNNER_TEMP/windhawk_setup.exe"
+          (cd "$RUNNER_TEMP" && tail -n 1 release-asset.txt | tr -d '\r' | sha256sum -c)
           extract_path="$(cygpath -w "$RUNNER_TEMP/windhawk")"
           MSYS_NO_PATHCONV=1 "$RUNNER_TEMP/windhawk_setup.exe" /S /PORTABLE "/D=$extract_path"
       - name: Build debug DLLs
@@ -64,6 +66,7 @@ jobs:
           $ErrorActionPreference = 'Stop'
           $root = Join-Path $env:RUNNER_TEMP 'windhawk'
           $exe = Join-Path $root 'windhawk.exe'
+          (Get-Item $exe).VersionInfo | Format-List FileVersion,ProductVersion | Out-File debug-artifacts/installed-version.txt
           $ini = Get-Content (Join-Path $root 'windhawk.ini') -Raw
           if ($ini -notmatch '(?im)^\s*Portable\s*=\s*1\s*
           $m = [regex]::Match($ini, '(?im)^AppDataPath\s*=\s*(.+)$')
