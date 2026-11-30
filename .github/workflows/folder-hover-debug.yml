@@ -58,6 +58,34 @@ jobs:
           sed -i '/^\/\/ @compilerOptions /s/$/ -O0 -g/' debug-artifacts/explorer-folder-hover-menu.wh.cpp
           grep -nE 'tool-mod|currentProcessPath|@compilerOptions|@version' debug-artifacts/explorer-folder-hover-menu.wh.cpp > debug-artifacts/source-evidence.txt
           python scripts/compile_mod.py -w "$RUNNER_TEMP/windhawk" -f debug-artifacts/explorer-folder-hover-menu.wh.cpp -o32 debug-artifacts/mod-x86.dll -o64 debug-artifacts/mod-x64.dll -oarm64 debug-artifacts/mod-arm64.dll 2>&1 | tee debug-artifacts/build.log
+      - name: LLDB runtime smoke test
+        shell: pwsh
+        run: |
+          $root = Join-Path $env:RUNNER_TEMP 'windhawk'
+          $exe = Join-Path $root 'windhawk.exe'
+          $lldb = Get-Command lldb.exe -ErrorAction SilentlyContinue
+          if (-not $lldb) {
+            $candidate = Join-Path $env:ProgramFiles 'LLVM/bin/lldb.exe'
+            if (Test-Path $candidate) { $lldb = Get-Item $candidate }
+          }
+          if (-not $lldb) { throw 'LLDB unavailable on runner' }
+          $debugger = if ($lldb.Source) { $lldb.Source } else { $lldb.FullName }
+          $commands = @(
+            'settings set target.process.stop-on-sharedlibrary-events false',
+            'breakpoint set --name WhTool_ModInit',
+            'process launch --stop-at-entry -- -tool-mod explorer-folder-hover-menu',
+            'process status',
+            'image list',
+            'thread backtrace',
+            'process kill'
+          )
+          $arguments = @('--batch')
+          foreach ($command in $commands) { $arguments += @('-o', $command) }
+          $arguments += @('--', $exe)
+          & $debugger @arguments 2>&1 | Tee-Object debug-artifacts/lldb.log
+          $code = $LASTEXITCODE
+          "LLDB exit code: $code. Entry-stop smoke test only; mod loading and callback breakpoint hits are not established." | Set-Content debug-artifacts/runtime-status.txt
+          if ($code -ne 0) { exit $code }
       - name: Upload diagnostics
         if: always()
         uses: actions/upload-artifact@v4
