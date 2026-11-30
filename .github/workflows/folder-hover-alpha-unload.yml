@@ -68,73 +68,7 @@ jobs:
           $exe = Join-Path $root 'windhawk.exe'
           (Get-Item $exe).VersionInfo | Format-List FileVersion,ProductVersion | Out-File debug-artifacts/installed-version.txt
           $ini = Get-Content (Join-Path $root 'windhawk.ini') -Raw
-          if ($ini -notmatch '(?im)^\s*Portable\s*=\s*1\s*
-          $m = [regex]::Match($ini, '(?im)^AppDataPath\s*=\s*(.+)$')
-          if (-not $m.Success) { throw 'AppDataPath missing' }
-          $data = [Environment]::ExpandEnvironmentVariables($m.Groups[1].Value.Trim())
-          if (-not [IO.Path]::IsPathRooted($data)) { $data = Join-Path $root $data }
-          $mods = Join-Path $data 'Engine/Mods'
-          $id = 'explorer-folder-hover-menu'
-          $dll = 'explorer-folder-hover-menu_1.3_test.dll'
-          foreach ($arch in @('32','64')) {
-            New-Item -ItemType Directory -Force (Join-Path $mods $arch) | Out-Null
-            $src = if ($arch -eq '32') { 'mod-x86.dll' } else { 'mod-x64.dll' }
-            Copy-Item "debug-artifacts/$src" (Join-Path (Join-Path $mods $arch) $dll)
-          }
-          $config = Join-Path $mods "$id.ini"
-          function Set-Disabled([int]$disabled) {
-            $lines = @('[Mod]',"LibraryFileName=$dll","Disabled=$disabled",'Include=windhawk.exe','Version=1.3','LoggingEnabled=1','DebugLoggingEnabled=1')
-            [IO.File]::WriteAllLines($config,$lines,[Text.Encoding]::Unicode)
-          }
-          function Get-Tool {
-            Get-CimInstance Win32_Process -Filter "Name='windhawk.exe'" | Where-Object { $_.CommandLine -match '-tool-mod\s+"?explorer-folder-hover-menu' }
-          }
-          function Wait-Tool([bool]$present) {
-            for ($i=0; $i -lt 60; $i++) {
-              $found = @(Get-Tool)
-              if (($found.Count -gt 0) -eq $present) { return $found }
-              Start-Sleep -Seconds 1
-            }
-            throw "Tool presence did not reach $present"
-          }
-          function Sample($phase,$cycle,$processId) {
-            $p = Get-Process -Id $processId -ErrorAction Stop
-            [pscustomobject]@{Phase=$phase;Cycle=$cycle;PID=$processId;Handles=$p.HandleCount;Threads=$p.Threads.Count} | Export-Csv debug-artifacts/unload-counters.csv -Append -NoTypeInformation
-          }
-          Set-Disabled 1
-          $launcher = Start-Process $exe -ArgumentList '-tray-only' -PassThru
-          try {
-            Start-Sleep -Seconds 10
-            Wait-Tool $false | Out-Null
-            Sample 'baseline' 0 $launcher.Id
-            for ($cycle=1; $cycle -le 5; $cycle++) {
-              Set-Disabled 0
-              $tool = @(Wait-Tool $true)
-              if ($tool.Count -ne 1) { throw 'Expected one dedicated tool host' }
-              Start-Sleep -Seconds 3
-              Sample 'enabled-tool' $cycle $tool[0].ProcessId
-              Set-Disabled 1
-              Wait-Tool $false | Out-Null
-              if (Get-Process -Id $tool[0].ProcessId -ErrorAction SilentlyContinue) { throw 'Old tool PID still exists' }
-              Start-Sleep -Seconds 5
-              Sample 'disabled-launcher' $cycle $launcher.Id
-            }
-            $rows = Import-Csv debug-artifacts/unload-counters.csv
-            $base = $rows | Where-Object Phase -eq 'baseline'
-            $drift = @($rows | Where-Object { $_.Phase -eq 'disabled-launcher' -and (([int]$_.Handles -ne [int]$base.Handles) -or ([int]$_.Threads -ne [int]$base.Threads)) })
-            $rows | Format-Table | Out-String | Write-Host
-            if ($drift.Count) { throw 'Launcher counts differ from baseline; investigate drift' }
-          } finally {
-            Set-Disabled 1
-            Get-CimInstance Win32_Process -Filter "Name='windhawk.exe'" | Select-Object ProcessId,CommandLine | ConvertTo-Json | Set-Content debug-artifacts/final-processes.json
-          }
-      - name: Upload unload diagnostics
-        if: always()
-        uses: actions/upload-artifact@v4
-        with:
-          name: folder-hover-alpha-unload
-          path: debug-artifacts/
-) { throw 'Portable mode is not enabled in windhawk.ini' }
+          if ($ini -notmatch '(?im)^\s*Portable\s*=\s*1\s*$') { throw 'Portable mode is not enabled in windhawk.ini' }
           $ini | Set-Content debug-artifacts/portable-config.txt
           Write-Host 'Verified Portable=1'
           $m = [regex]::Match($ini, '(?im)^AppDataPath\s*=\s*(.+)$')
@@ -200,5 +134,5 @@ jobs:
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: folder-hover-unload
+          name: folder-hover-latest-unload
           path: debug-artifacts/
