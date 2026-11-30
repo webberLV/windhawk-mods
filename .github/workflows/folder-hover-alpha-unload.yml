@@ -47,8 +47,8 @@ jobs:
           echo "Candidate only; runtime launch and debugger attachment are not verified." > debug-artifacts/README.txt
       - name: Extract pinned Windhawk
         run: |
-          curl -fL https://github.com/ramensoftware/windhawk/releases/download/2.0.0-alpha.8/windhawk_setup_offline.exe -o "$RUNNER_TEMP/windhawk_setup.exe"
-          (cd "$RUNNER_TEMP" && echo "c0d5435cb12001bdaf1e349ec562591a134d532f2fb910a2b81f9964341978a2 windhawk_setup.exe" | sha256sum -c)
+          curl -fL https://github.com/ramensoftware/windhawk/releases/download/2.0.0-alpha.8/windhawk_setup.exe -o "$RUNNER_TEMP/windhawk_setup.exe"
+          (cd "$RUNNER_TEMP" && echo "7327471e2d93a8c58481321cce546632adb146cf125d17d7144d0e7d2a064967 windhawk_setup.exe" | sha256sum -c)
           extract_path="$(cygpath -w "$RUNNER_TEMP/windhawk")"
           MSYS_NO_PATHCONV=1 "$RUNNER_TEMP/windhawk_setup.exe" /S /PORTABLE "/D=$extract_path"
       - name: Build debug DLLs
