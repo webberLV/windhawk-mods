@@ -1,0 +1,66 @@
+name: Folder Hover Menu debug build
+on:
+  push:
+    branches: [debug/explorer-folder-hover-menu]
+    paths: ['.github/workflows/folder-hover-debug.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  debug:
+    runs-on: windows-latest
+    timeout-minutes: 20
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.x'
+      - name: Prepare candidate debugger configuration
+        run: |
+          mkdir -p debug-artifacts
+          cat > debug-artifacts/launch.json <<'EOF'
+          {
+            "version": "0.2.0",
+            "configurations": [
+              {
+                "name": "Folder Hover Menu: attach",
+                "type": "lldb",
+                "request": "attach",
+                "pid": "${command:pickMyProcess}"
+              },
+              {
+                "name": "Folder Hover Menu: launch (legacy host)",
+                "type": "lldb",
+                "request": "launch",
+                "program": "C:\\Program Files\\Windhawk\\windhawk.exe",
+                "args": ["-tool-mod", "explorer-folder-hover-menu"],
+                "cwd": "${workspaceFolder}"
+              }
+            ]
+          }
+          EOF
+          echo "Candidate only; runtime launch and debugger attachment are not verified." > debug-artifacts/README.txt
+      - name: Extract pinned Windhawk
+        run: |
+          curl -fL https://github.com/ramensoftware/windhawk/releases/download/v1.7.3/windhawk_setup.exe -o "$RUNNER_TEMP/windhawk_setup.exe"
+          (cd "$RUNNER_TEMP" && echo "5116cc1703384aac88b8d7a3b57f172aea5da32b6df7355fb2f8247d23813c8f windhawk_setup.exe" | sha256sum -c)
+          extract_path="$(cygpath -w "$RUNNER_TEMP/windhawk")"
+          MSYS_NO_PATHCONV=1 "$RUNNER_TEMP/windhawk_setup.exe" /S /PORTABLE "/D=$extract_path"
+      - name: Build debug DLLs
+        run: |
+          set -o pipefail
+          cp mods/explorer-folder-hover-menu.wh.cpp debug-artifacts/explorer-folder-hover-menu.wh.cpp
+          sed -i '/^\/\/ @compilerOptions /s/$/ -O0 -g/' debug-artifacts/explorer-folder-hover-menu.wh.cpp
+          grep -nE 'tool-mod|currentProcessPath|@compilerOptions|@version' debug-artifacts/explorer-folder-hover-menu.wh.cpp > debug-artifacts/source-evidence.txt
+          python scripts/compile_mod.py -w "$RUNNER_TEMP/windhawk" -f debug-artifacts/explorer-folder-hover-menu.wh.cpp -o32 debug-artifacts/mod-x86.dll -o64 debug-artifacts/mod-x64.dll -oarm64 debug-artifacts/mod-arm64.dll 2>&1 | tee debug-artifacts/build.log
+      - name: Upload diagnostics
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: folder-hover-debug
+          path: debug-artifacts/
