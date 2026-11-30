@@ -82,7 +82,12 @@ jobs:
           $arguments = @('--batch')
           foreach ($command in $commands) { $arguments += @('-o', $command) }
           $arguments += @('--', $exe)
+          $ErrorActionPreference = 'Continue'
+          $PSNativeCommandUseErrorActionPreference = $false
+          & $debugger --version 2>&1 | Tee-Object debug-artifacts/lldb-version.log
+          Get-Item $exe | Format-List FullName,Length,VersionInfo | Out-File debug-artifacts/host.txt
           & $debugger @arguments 2>&1 | Tee-Object debug-artifacts/lldb.log
+          Get-Content debug-artifacts/lldb.log | Write-Host
           $code = $LASTEXITCODE
           "LLDB exit code: $code. Entry-stop smoke test only; mod loading and callback breakpoint hits are not established." | Set-Content debug-artifacts/runtime-status.txt
           if ($code -ne 0) { exit $code }
