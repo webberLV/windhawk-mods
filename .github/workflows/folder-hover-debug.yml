@@ -84,11 +84,18 @@ jobs:
           $arguments += @('--', $exe)
           $ErrorActionPreference = 'Continue'
           $PSNativeCommandUseErrorActionPreference = $false
-          & $debugger --version 2>&1 | Tee-Object debug-artifacts/lldb-version.log
+          Write-Host "Debugger path: $debugger"
+          Get-Item $debugger | Format-List FullName,Length,VersionInfo
+          $versionProcess = Start-Process -FilePath $debugger -ArgumentList '--version' -Wait -PassThru -NoNewWindow -RedirectStandardOutput debug-artifacts/lldb-version.log -RedirectStandardError debug-artifacts/lldb-version-error.log
+          Write-Host "Version exit code: $($versionProcess.ExitCode)"
+          Get-Content debug-artifacts/lldb-version.log,debug-artifacts/lldb-version-error.log
+          if ($versionProcess.ExitCode -ne 0) { throw 'LLDB version probe failed' }
           Get-Item $exe | Format-List FullName,Length,VersionInfo | Out-File debug-artifacts/host.txt
-          & $debugger @arguments 2>&1 | Tee-Object debug-artifacts/lldb.log
-          Get-Content debug-artifacts/lldb.log | Write-Host
-          $code = $LASTEXITCODE
+          $quoted = ($arguments | ForEach-Object { '"' + $_ + '"' }) -join ' '
+          $p = Start-Process -FilePath $debugger -ArgumentList $quoted -Wait -PassThru -NoNewWindow -RedirectStandardOutput debug-artifacts/lldb.log -RedirectStandardError debug-artifacts/lldb-error.log
+          $code = $p.ExitCode
+          Get-Content debug-artifacts/lldb.log,debug-artifacts/lldb-error.log | Write-Host
+          Write-Host "Debugger exit code: $code"
           "LLDB exit code: $code. Entry-stop smoke test only; mod loading and callback breakpoint hits are not established." | Set-Content debug-artifacts/runtime-status.txt
           if ($code -ne 0) { exit $code }
       - name: Upload diagnostics
