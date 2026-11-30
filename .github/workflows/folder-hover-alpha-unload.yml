@@ -45,22 +45,47 @@ jobs:
           }
           EOF
           echo "Candidate only; runtime launch and debugger attachment are not verified." > debug-artifacts/README.txt
-      - name: Extract pinned Windhawk
+      - name: Extract latest stable Windhawk
+        id: install
         run: |
           curl -fsSL https://api.github.com/repos/ramensoftware/windhawk/releases/latest -o debug-artifacts/release.json
           python -c "import json; a=next(a for a in json.load(open('debug-artifacts/release.json'))['assets'] if a['name']=='windhawk_setup.exe'); print(a['browser_download_url']); print(a['digest'].split(':')[1]+'  windhawk_setup.exe')" > "$RUNNER_TEMP/release-asset.txt"
           curl -fL "$(head -n 1 "$RUNNER_TEMP/release-asset.txt")" -o "$RUNNER_TEMP/windhawk_setup.exe"
           (cd "$RUNNER_TEMP" && tail -n 1 release-asset.txt | tr -d '\r' | sha256sum -c)
           extract_path="$(cygpath -w "$RUNNER_TEMP/windhawk")"
-          MSYS_NO_PATHCONV=1 "$RUNNER_TEMP/windhawk_setup.exe" /S /PORTABLE "/D=$extract_path"
+          tag=$(jq -r .tag_name debug-artifacts/release.json)
+          installer_args=''
+          if [[ "$tag" != v1.* ]]; then installer_args='/DEVTOOLS'; fi
+          MSYS_NO_PATHCONV=1 "$RUNNER_TEMP/windhawk_setup.exe" /S /PORTABLE $installer_args "/D=$extract_path"
+          if [[ -f "$RUNNER_TEMP/windhawk/windhawk-cli.exe" ]]; then
+            echo "cli=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "cli=false" >> "$GITHUB_OUTPUT"
+          fi
       - name: Build debug DLLs
         run: |
           set -o pipefail
           cp mods/explorer-folder-hover-menu.wh.cpp debug-artifacts/explorer-folder-hover-menu.wh.cpp
           sed -i '/^\/\/ @compilerOptions /s/$/ -O0 -g/' debug-artifacts/explorer-folder-hover-menu.wh.cpp
           grep -nE 'tool-mod|currentProcessPath|@compilerOptions|@version' debug-artifacts/explorer-folder-hover-menu.wh.cpp > debug-artifacts/source-evidence.txt
-          python scripts/compile_mod.py -w "$RUNNER_TEMP/windhawk" -f debug-artifacts/explorer-folder-hover-menu.wh.cpp -o32 debug-artifacts/mod-x86.dll -o64 debug-artifacts/mod-x64.dll -oarm64 debug-artifacts/mod-arm64.dll 2>&1 | tee debug-artifacts/build.log
+          if [[ -f "$RUNNER_TEMP/windhawk/windhawk-cli.exe" ]]; then
+            cli="$RUNNER_TEMP/windhawk/windhawk-cli.exe"
+            if ! MSYS_NO_PATHCONV=1 "$cli" --json mod install --disabled --arch all --file "$(cygpath -w "$PWD/debug-artifacts/explorer-folder-hover-menu.wh.cpp")" > debug-artifacts/compile_result.json 2> debug-artifacts/build.log; then
+              cat debug-artifacts/build.log debug-artifacts/compile_result.json
+              exit 1
+            fi
+            cat debug-artifacts/build.log debug-artifacts/compile_result.json
+            if jq -e '.data.warnings' debug-artifacts/compile_result.json > /dev/null; then exit 1; fi
+          else
+            python scripts/compile_mod.py -w "$RUNNER_TEMP/windhawk" -f debug-artifacts/explorer-folder-hover-menu.wh.cpp -o32 debug-artifacts/mod-x86.dll -o64 debug-artifacts/mod-x64.dll -oarm64 debug-artifacts/mod-arm64.dll 2>&1 | tee debug-artifacts/build.log
+          fi
+      - name: Report unverified Windhawk 2 runtime lifecycle
+        if: steps.install.outputs.cli == 'true'
+        run: |
+          echo 'CLI compilation completed; enable/disable lifecycle not yet verified for Windhawk 2.' | tee debug-artifacts/runtime-status.txt
+          exit 1
       - name: Exercise actual portable mod enable and disable
+        if: steps.install.outputs.cli == 'false'
         shell: pwsh
         run: |
           $ErrorActionPreference = 'Stop'
